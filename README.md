@@ -122,6 +122,54 @@ event. Then, when the error is taken care of, you can call `resume` to
 continue parsing. Otherwise, the parser will not continue while in an error
 state.
 
+`pause` - Suspend event delivery after the event currently being dispatched.
+Call it from inside any event handler when the consumer cannot keep up with
+the parser (for example while a slow write or network operation is in
+flight). The event that triggered the pause is delivered in full; after its
+handlers return, no further events are emitted and the `write()`/`end()`
+call returns with `parser.paused` (or `saxStream.paused`) set to `true`.
+The parser keeps the exact parse state and the unconsumed tail of the input
+chunk, so calling `resume()` continues from the same point: events are neither
+re-sent nor skipped, and line/column/position information and error messages
+are exactly what they would have been without the pause. Pause/resume can be
+used repeatedly, including from the stream interface and together with
+`pipe()` (a paused stream's `write()` returns `false`, and `resume()` emits
+`drain` once the suspended chunk is consumed, applying standard
+backpressure). `continue()` is an alias for `resume()`. A pause requested
+before the first `write()` takes effect after the first event; calling
+`resume()` before the gate is reached cancels that request.
+
+```javascript
+var parser = sax.parser(true)
+var pending = 0
+
+parser.onopentag = function (node) {
+  // Process the event (e.g. hand it to a slow consumer).
+  pending++
+  if (pending === 10) {
+    // Stop after this event; the parser will park inside write().
+    parser.pause()
+    slowConsumer.flush(function () {
+      pending = 0
+      parser.resume() // continue exactly where it stopped
+    })
+  }
+}
+
+parser.write(bigDocument).close()
+```
+
+The same methods exist on the stream returned by `sax.createStream()`:
+
+```javascript
+var saxStream = sax.createStream()
+saxStream.on('opentag', function (node) {
+  if (tooBusy) saxStream.pause()
+})
+// ...later, once the consumer has caught up:
+saxStream.resume()
+```
+
 ## Members
 
 At all times, the parser object will have the following members:
@@ -135,6 +183,11 @@ document where the parser currently is looking.
 If it's `true`, then wait for the `ready` event to write again.
 
 `strict` - Boolean indicating whether or not the parser is a jerk.
+
+`paused` - Boolean indicating whether event delivery is currently parked by
+a `pause()` request. It is `true` after the event following a `pause()` call
+has been delivered and until `resume()` finishes draining the suspended
+point (or parks again at a later pause request).
 
 `opt` - Any options passed into the constructor.
 
