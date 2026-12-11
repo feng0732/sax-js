@@ -109,6 +109,14 @@ Settings supported:
   attribute values are allowed. Defaults to `false` when `strict`
   is true, `true` otherwise.
 
+Note that the `trim` and `normalize` settings honor the
+[`xml:space`](https://www.w3.org/TR/REC-xml/#sec-white-space) attribute:
+character data in the scope of an element with `xml:space="preserve"` is
+delivered verbatim, while `xml:space="default"` restores the configured
+behavior. The declaration is inherited by descendant elements until it is
+overridden, and the enclosing scope is restored when the declaring element
+closes. Documents without any `xml:space` declaration are unaffected.
+
 ## Methods
 
 `write` - Write bytes onto the stream. You don't have to do this all at
